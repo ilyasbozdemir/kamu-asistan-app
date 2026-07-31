@@ -10,27 +10,69 @@ import { AssociationManager } from './components/AssociationManager';
 import { CodeGeneratorView } from './components/CodeGeneratorView';
 import { ProcessRunnerModal } from './components/ProcessRunnerModal';
 import { ProcessMonitorView } from './components/ProcessMonitorView';
+import { InstalledAppsView } from './components/InstalledAppsView';
 import { ProcessRouter } from './services/ProcessRouter';
-import { SystemInfo } from './types/electron';
+import { SystemInfo, InstalledWindowsApp } from './types/electron';
 
 export function App() {
   const [plugins, setPlugins] = useState<EcosystemPlugin[]>(INITIAL_PLUGINS);
   const [associations, setAssociations] = useState<FileAssociation[]>(INITIAL_ASSOCIATIONS);
   const [processes, setProcesses] = useState<ActiveProcess[]>([]);
   
-  const [activeTab, setActiveTab] = useState<'overview' | 'store' | 'plugins' | 'associations' | 'generator' | 'processes'>('store');
+  const [activeTab, setActiveTab] = useState<'overview' | 'store' | 'installed-apps' | 'plugins' | 'associations' | 'generator' | 'processes'>('store');
   const [isElectron, setIsElectron] = useState<boolean>(false);
   const [sysInfo, setSysInfo] = useState<SystemInfo | null>(null);
+
+  const [installedWindowsApps, setInstalledWindowsApps] = useState<InstalledWindowsApp[]>([]);
+  const [isScanningApps, setIsScanningApps] = useState<boolean>(false);
 
   const [selectedDetailPlugin, setSelectedDetailPlugin] = useState<EcosystemPlugin | null>(null);
   const [showRunnerModal, setShowRunnerModal] = useState<boolean>(false);
   const [showAddPluginModal, setShowAddPluginModal] = useState<boolean>(false);
   const [showAddAssociationModal, setShowAddAssociationModal] = useState<boolean>(false);
 
+  const scanWindowsApps = async () => {
+    setIsScanningApps(true);
+    if (window.electronAPI?.scanInstalledApps) {
+      try {
+        const apps = await window.electronAPI.scanInstalledApps();
+        setInstalledWindowsApps(apps);
+
+        // Match scanned Windows Uninstall registry entries with ecosystem plugins
+        setPlugins(prev =>
+          prev.map(plugin => {
+            const found = apps.find(a => {
+              const nameLower = a.name.toLowerCase();
+              return nameLower.includes(plugin.name.toLowerCase()) ||
+                     nameLower.includes(plugin.exeFileName.replace('.exe', '').toLowerCase()) ||
+                     (plugin.id === 'dt-asistan' && (nameLower.includes('dt asistan') || nameLower.includes('doğrudan temin')));
+            });
+
+            if (found) {
+              const detectedVersion = found.version || plugin.currentVersion || '1.0.0';
+              const isUpdateAvail = detectedVersion !== plugin.latestVersion;
+              return {
+                ...plugin,
+                currentVersion: detectedVersion,
+                installStatus: isUpdateAvail ? 'update_available' : 'installed',
+              };
+            }
+
+            return plugin;
+          })
+        );
+      } catch (err) {
+        console.error('Scan installed apps failed:', err);
+      }
+    }
+    setIsScanningApps(false);
+  };
+
   useEffect(() => {
     if (window.electronAPI) {
       setIsElectron(true);
       window.electronAPI.getSystemInfo().then(info => setSysInfo(info));
+      scanWindowsApps();
     }
   }, []);
 
@@ -45,7 +87,6 @@ export function App() {
       })
     );
 
-    // Simulate download progress steps
     setTimeout(() => {
       setPlugins(prev =>
         prev.map(p => (p.id === pluginId ? { ...p, downloadProgress: 60 } : p))
@@ -229,6 +270,7 @@ export function App() {
         updatesCount={updatesCount}
         isElectron={isElectron}
         sysInfo={sysInfo}
+        installedCount={installedWindowsApps.length}
       />
 
       {/* Main Container */}
@@ -252,6 +294,14 @@ export function App() {
             onLaunchPlugin={handleLaunchPluginDirect}
             onSelectPluginDetail={setSelectedDetailPlugin}
             onSyncLiveReleases={handleSyncLiveReleases}
+          />
+        )}
+
+        {activeTab === 'installed-apps' && (
+          <InstalledAppsView
+            installedApps={installedWindowsApps}
+            isScanning={isScanningApps}
+            onRefreshScan={scanWindowsApps}
           />
         )}
 
@@ -318,7 +368,7 @@ export function App() {
 
       {/* Footer */}
       <footer style={{ borderTop: '1px solid var(--border-color)', padding: '1.25rem 2rem', textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-        Kamu Asistan Ekosistemi &copy; {new Date().getFullYear()} — Owner: <a href="https://github.com/ilyasbozdemir" target="_blank" rel="noreferrer" style={{ color: '#818cf8', textDecoration: 'none' }}>ilyasbozdemir</a> | GitHub Release & Executable Management Engine
+        Kamu Asistan Ekosistemi &copy; {new Date().getFullYear()} — Owner: <a href="https://github.com/ilyasbozdemir" target="_blank" rel="noreferrer" style={{ color: '#818cf8', textDecoration: 'none' }}>ilyasbozdemir</a> | Real Windows Registry Scanner (winreg) & Executable Management Engine
       </footer>
 
     </div>

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, exec } from 'node:child_process';
 import os from 'node:os';
+import { scanAllInstalledApps } from './scanner.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -74,13 +75,18 @@ app.whenReady().then(() => {
     cpus: os.cpus().length,
   }));
 
-  // 3. Open URL externally
+  // 3. Scan Installed Applications from Windows Registry (winreg + PS)
+  ipcMain.handle('system:scan-installed-apps', async () => {
+    return await scanAllInstalledApps();
+  });
+
+  // 4. Open URL externally
   ipcMain.handle('shell:open-external', (_, url: string) => {
     shell.openExternal(url);
     return true;
   });
 
-  // 4. Apply Windows Registry Commands (PowerShell / reg.exe execution)
+  // 5. Apply Windows Registry Commands (PowerShell / reg.exe execution)
   ipcMain.handle('registry:apply-script', async (_, psScript: string) => {
     return new Promise((resolve, reject) => {
       if (process.platform !== 'win32') {
@@ -88,7 +94,6 @@ app.whenReady().then(() => {
         return;
       }
 
-      // Execute PowerShell script to update HKCU\Software\Classes
       const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psScript]);
       let stdout = '';
       let stderr = '';
@@ -106,7 +111,7 @@ app.whenReady().then(() => {
     });
   });
 
-  // 5. Check if extension exists in Windows HKCU Registry
+  // 6. Check if extension exists in Windows HKCU Registry
   ipcMain.handle('registry:check-extension', async (_, extension: string) => {
     return new Promise((resolve) => {
       if (process.platform !== 'win32') {
@@ -121,7 +126,7 @@ app.whenReady().then(() => {
     });
   });
 
-  // 6. Execute Binary Process (.exe)
+  // 7. Execute Binary Process (.exe)
   ipcMain.handle('process:launch-exe', async (_, exePath: string, argsStr: string = '') => {
     return new Promise((resolve) => {
       try {
@@ -144,7 +149,7 @@ app.whenReady().then(() => {
     });
   });
 
-  // 7. Kill Process by PID
+  // 8. Kill Process by PID
   ipcMain.handle('process:kill-pid', async (_, pid: number) => {
     try {
       process.kill(pid);

@@ -7,9 +7,20 @@ export interface SystemInfo {
   cpus: number;
 }
 
+export interface InstalledWindowsApp {
+  key: string;
+  name: string;
+  version?: string;
+  installDate?: string;
+  publisher?: string;
+  uninstallString?: string;
+  hive?: string;
+}
+
 export interface ElectronAPI {
   isElectron: () => Promise<boolean>;
   getSystemInfo: () => Promise<SystemInfo>;
+  scanInstalledApps: () => Promise<InstalledWindowsApp[]>;
   openExternal: (url: string) => Promise<boolean>;
   applyRegistryScript: (psScript: string) => Promise<{ success: boolean; output?: string; error?: string }>;
   checkExtensionRegistry: (extension: string) => Promise<{ registered: boolean }>;

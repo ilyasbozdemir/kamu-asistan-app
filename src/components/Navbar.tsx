@@ -1,10 +1,10 @@
 import { FC } from 'react';
-import { Cpu, Play, FileCode2, Plus, ShieldCheck, ShoppingBag, Monitor } from 'lucide-react';
+import { Cpu, Play, FileCode2, Plus, ShieldCheck, ShoppingBag, Monitor, HardDrive } from 'lucide-react';
 import { SystemInfo } from '../types/electron';
 
 interface NavbarProps {
-  activeTab: 'overview' | 'store' | 'plugins' | 'associations' | 'generator' | 'processes';
-  setActiveTab: (tab: 'overview' | 'store' | 'plugins' | 'associations' | 'generator' | 'processes') => void;
+  activeTab: 'overview' | 'store' | 'installed-apps' | 'plugins' | 'associations' | 'generator' | 'processes';
+  setActiveTab: (tab: 'overview' | 'store' | 'installed-apps' | 'plugins' | 'associations' | 'generator' | 'processes') => void;
   onOpenRunner: () => void;
   onNewAssociation: () => void;
   onNewPlugin: () => void;
@@ -12,6 +12,7 @@ interface NavbarProps {
   updatesCount: number;
   isElectron?: boolean;
   sysInfo?: SystemInfo | null;
+  installedCount: number;
 }
 
 export const Navbar: FC<NavbarProps> = ({
@@ -24,6 +25,7 @@ export const Navbar: FC<NavbarProps> = ({
   updatesCount,
   isElectron,
   sysInfo,
+  installedCount,
 }) => {
   return (
     <header className="glass-panel" style={{ borderRadius: '0 0 16px 16px', marginBottom: '2rem' }}>
@@ -101,10 +103,36 @@ export const Navbar: FC<NavbarProps> = ({
             }}
           >
             <ShoppingBag size={15} />
-            Eklenti & Mağaza
+            Uygulama Mağazası
             {updatesCount > 0 && (
               <span className="badge badge-amber" style={{ padding: '0.1rem 0.4rem', fontSize: '0.65rem' }}>
                 {updatesCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setActiveTab('installed-apps')}
+            style={{
+              padding: '0.5rem 0.9rem',
+              borderRadius: '8px',
+              border: 'none',
+              fontSize: '0.84rem',
+              fontWeight: 500,
+              cursor: 'pointer',
+              background: activeTab === 'installed-apps' ? 'var(--accent-primary)' : 'transparent',
+              color: activeTab === 'installed-apps' ? '#fff' : 'var(--text-muted)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              transition: 'all 0.2s'
+            }}
+          >
+            <HardDrive size={15} />
+            Kurulu Windows Uygulamaları
+            {installedCount > 0 && (
+              <span className="badge badge-emerald" style={{ padding: '0.1rem 0.4rem', fontSize: '0.65rem' }}>
+                {installedCount}
               </span>
             )}
           </button>
@@ -123,7 +151,7 @@ export const Navbar: FC<NavbarProps> = ({
               transition: 'all 0.2s'
             }}
           >
-            .Exe Kayıt Defteri
+            .Exe Kaydı
           </button>
 
           <button

@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 contextBridge.exposeInMainWorld('electronAPI', {
   isElectron: () => ipcRenderer.invoke('system:is-electron'),
   getSystemInfo: () => ipcRenderer.invoke('system:get-info'),
+  scanInstalledApps: () => ipcRenderer.invoke('system:scan-installed-apps'),
   openExternal: (url: string) => ipcRenderer.invoke('shell:open-external', url),
   applyRegistryScript: (psScript: string) => ipcRenderer.invoke('registry:apply-script', psScript),
   checkExtensionRegistry: (extension: string) => ipcRenderer.invoke('registry:check-extension', extension),
