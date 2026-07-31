@@ -23,7 +23,7 @@ export class ProcessRouter {
   }
 
   /**
-   * Simulates launching a new process for an executable or target file.
+   * Simulates/Executes launching a process for an executable or target file.
    */
   static launchProcess(
     plugin: EcosystemPlugin,
@@ -48,6 +48,19 @@ export class ProcessRouter {
       initialLogs.push(`[${timestamp}] [APP] Parsing extension data & initializing Document Workspace...`);
     } else {
       initialLogs.push(`[${timestamp}] [APP] Engine ready. Awaiting IPC events.`);
+    }
+
+    // Try executing via Electron if running inside desktop app
+    if (window.electronAPI?.launchExecutable) {
+      window.electronAPI.launchExecutable(plugin.exeFileName, targetFile ? `"${targetFile}" ${extraArgs}` : extraArgs)
+        .then(res => {
+          if (res.success && res.pid) {
+            initialLogs.push(`[${new Date().toLocaleTimeString('tr-TR')}] [ELECTRON IPC] Native process spawned on Windows (Real PID: ${res.pid})`);
+          }
+        })
+        .catch(err => {
+          initialLogs.push(`[${new Date().toLocaleTimeString('tr-TR')}] [ELECTRON IPC WARN] ${err.message || 'Execution fallback'}`);
+        });
     }
 
     return {

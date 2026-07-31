@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { EcosystemPlugin, FileAssociation, ActiveProcess } from './types/registry';
 import { INITIAL_PLUGINS, INITIAL_ASSOCIATIONS } from './data/initialData';
 import { Navbar } from './components/Navbar';
@@ -11,6 +11,7 @@ import { CodeGeneratorView } from './components/CodeGeneratorView';
 import { ProcessRunnerModal } from './components/ProcessRunnerModal';
 import { ProcessMonitorView } from './components/ProcessMonitorView';
 import { ProcessRouter } from './services/ProcessRouter';
+import { SystemInfo } from './types/electron';
 
 export function App() {
   const [plugins, setPlugins] = useState<EcosystemPlugin[]>(INITIAL_PLUGINS);
@@ -18,11 +19,20 @@ export function App() {
   const [processes, setProcesses] = useState<ActiveProcess[]>([]);
   
   const [activeTab, setActiveTab] = useState<'overview' | 'store' | 'plugins' | 'associations' | 'generator' | 'processes'>('store');
+  const [isElectron, setIsElectron] = useState<boolean>(false);
+  const [sysInfo, setSysInfo] = useState<SystemInfo | null>(null);
 
   const [selectedDetailPlugin, setSelectedDetailPlugin] = useState<EcosystemPlugin | null>(null);
   const [showRunnerModal, setShowRunnerModal] = useState<boolean>(false);
   const [showAddPluginModal, setShowAddPluginModal] = useState<boolean>(false);
   const [showAddAssociationModal, setShowAddAssociationModal] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (window.electronAPI) {
+      setIsElectron(true);
+      window.electronAPI.getSystemInfo().then(info => setSysInfo(info));
+    }
+  }, []);
 
   // GitHub Install & Update Simulator
   const handleInstallPlugin = (pluginId: string) => {
@@ -191,6 +201,8 @@ export function App() {
         }}
         runningCount={runningCount}
         updatesCount={updatesCount}
+        isElectron={isElectron}
+        sysInfo={sysInfo}
       />
 
       {/* Main Container */}

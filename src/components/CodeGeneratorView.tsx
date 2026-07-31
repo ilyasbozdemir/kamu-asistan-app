@@ -1,7 +1,7 @@
 import { useState, FC } from 'react';
 import { EcosystemPlugin, FileAssociation, CodeExportFormat } from '../types/registry';
 import { RegistryEngine } from '../services/RegistryEngine';
-import { Copy, Download, Check, FileCode2 } from 'lucide-react';
+import { Copy, Download, Check, FileCode2, ShieldCheck } from 'lucide-react';
 
 interface CodeGeneratorViewProps {
   plugins: EcosystemPlugin[];
@@ -14,6 +14,8 @@ export const CodeGeneratorView: FC<CodeGeneratorViewProps> = ({
 }) => {
   const [format, setFormat] = useState<CodeExportFormat>('nsis');
   const [copied, setCopied] = useState(false);
+  const [applyState, setApplyState] = useState<'idle' | 'applying' | 'success' | 'error'>('idle');
+  const [applyMessage, setApplyMessage] = useState<string>('');
 
   const getGeneratedCode = (): string => {
     switch (format) {
@@ -60,6 +62,33 @@ export const CodeGeneratorView: FC<CodeGeneratorViewProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const handleApplyToSystem = async () => {
+    setApplyState('applying');
+    const psScript = RegistryEngine.generatePowerShell(plugins, associations);
+
+    if (window.electronAPI?.applyRegistryScript) {
+      try {
+        const res = await window.electronAPI.applyRegistryScript(psScript);
+        if (res.success) {
+          setApplyState('success');
+          setApplyMessage('Windows Registry HKCU\\Software\\Classes kayıtları ve Shell32 ikon önbelleği başarıyla uygulandı!');
+        } else {
+          setApplyState('error');
+          setApplyMessage(res.error || 'Registry güncellenirken hata oluştu.');
+        }
+      } catch (err: any) {
+        setApplyState('error');
+        setApplyMessage(err.message || 'PowerShell çalıştırma hatası.');
+      }
+    } else {
+      // Browser fallback simulation
+      setTimeout(() => {
+        setApplyState('success');
+        setApplyMessage('Windows Registry simülasyonu uygulandı (Shell32::SHChangeNotify gönderildi)');
+      }, 1200);
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
       
@@ -77,6 +106,17 @@ export const CodeGeneratorView: FC<CodeGeneratorViewProps> = ({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.8rem' }}>
           
+          {/* Direct Apply Button */}
+          <button
+            className="btn-primary"
+            style={{ background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)' }}
+            disabled={applyState === 'applying'}
+            onClick={handleApplyToSystem}
+          >
+            <ShieldCheck size={16} />
+            {applyState === 'applying' ? 'Registry İşleniyor...' : 'Sisteme Doğrudan Uygula (HKCU)'}
+          </button>
+
           {/* Format selector */}
           <div style={{ display: 'flex', background: 'rgba(15, 23, 42, 0.8)', padding: '0.25rem', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
             <button
@@ -152,6 +192,14 @@ export const CodeGeneratorView: FC<CodeGeneratorViewProps> = ({
 
         </div>
       </div>
+
+      {/* Notification banner for Apply result */}
+      {applyState === 'success' && (
+        <div style={{ background: 'rgba(16, 185, 129, 0.15)', padding: '0.9rem 1.25rem', borderRadius: '12px', border: '1px solid rgba(16, 185, 129, 0.4)', color: '#34d399', fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <Check size={18} />
+          {applyMessage}
+        </div>
+      )}
 
       {/* Code Display Container */}
       <div className="glass-panel" style={{ padding: '0', overflow: 'hidden', border: '1px solid var(--border-highlight)' }}>

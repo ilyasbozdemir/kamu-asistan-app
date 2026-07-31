@@ -1,5 +1,6 @@
 import { FC } from 'react';
-import { Cpu, Play, FileCode2, Plus, ShieldCheck, ShoppingBag } from 'lucide-react';
+import { Cpu, Play, FileCode2, Plus, ShieldCheck, ShoppingBag, Monitor } from 'lucide-react';
+import { SystemInfo } from '../types/electron';
 
 interface NavbarProps {
   activeTab: 'overview' | 'store' | 'plugins' | 'associations' | 'generator' | 'processes';
@@ -9,6 +10,8 @@ interface NavbarProps {
   onNewPlugin: () => void;
   runningCount: number;
   updatesCount: number;
+  isElectron?: boolean;
+  sysInfo?: SystemInfo | null;
 }
 
 export const Navbar: FC<NavbarProps> = ({
@@ -19,6 +22,8 @@ export const Navbar: FC<NavbarProps> = ({
   onNewPlugin,
   runningCount,
   updatesCount,
+  isElectron,
+  sysInfo,
 }) => {
   return (
     <header className="glass-panel" style={{ borderRadius: '0 0 16px 16px', marginBottom: '2rem' }}>
@@ -46,6 +51,11 @@ export const Navbar: FC<NavbarProps> = ({
               <span className="badge badge-indigo" style={{ fontSize: '0.7rem' }}>
                 Desktop Portal & Engine
               </span>
+              {isElectron && (
+                <span className="badge badge-emerald" style={{ fontSize: '0.7rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                  <Monitor size={12} /> Electron {sysInfo?.platform || 'Desktop'}
+                </span>
+              )}
             </div>
             <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
               @ilyasbozdemir GitHub Ekosistemi & Windows Registry Yöneticisi
