@@ -12,6 +12,7 @@ export interface ElectronAPI {
   getSystemInfo: () => Promise<SystemInfo>;
   openExternal: (url: string) => Promise<boolean>;
   applyRegistryScript: (psScript: string) => Promise<{ success: boolean; output?: string; error?: string }>;
+  checkExtensionRegistry: (extension: string) => Promise<{ registered: boolean }>;
   launchExecutable: (exePath: string, argsStr?: string) => Promise<{ success: boolean; pid?: number; message?: string; error?: string }>;
   killProcess: (pid: number) => Promise<{ success: boolean; error?: string }>;
 }

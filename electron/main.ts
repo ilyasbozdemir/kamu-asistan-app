@@ -18,9 +18,9 @@ let win: BrowserWindow | null;
 
 function createWindow() {
   win = new BrowserWindow({
-    title: 'Kamu Asistan - Desktop Ecosystem Portal & Registry Engine',
-    width: 1360,
-    height: 860,
+    title: 'Kamu Asistan - Masaüstü Ekosistem Mağazası & Portal',
+    width: 1380,
+    height: 880,
     minWidth: 1024,
     minHeight: 700,
     backgroundColor: '#0f172a',
@@ -106,7 +106,22 @@ app.whenReady().then(() => {
     });
   });
 
-  // 5. Execute Binary Process (.exe)
+  // 5. Check if extension exists in Windows HKCU Registry
+  ipcMain.handle('registry:check-extension', async (_, extension: string) => {
+    return new Promise((resolve) => {
+      if (process.platform !== 'win32') {
+        resolve({ registered: true });
+        return;
+      }
+
+      const formattedExt = extension.startsWith('.') ? extension : `.${extension}`;
+      exec(`reg query "HKCU\\Software\\Classes\\${formattedExt}"`, (error) => {
+        resolve({ registered: !error });
+      });
+    });
+  });
+
+  // 6. Execute Binary Process (.exe)
   ipcMain.handle('process:launch-exe', async (_, exePath: string, argsStr: string = '') => {
     return new Promise((resolve) => {
       try {
@@ -129,7 +144,7 @@ app.whenReady().then(() => {
     });
   });
 
-  // 6. Kill Process by PID
+  // 7. Kill Process by PID
   ipcMain.handle('process:kill-pid', async (_, pid: number) => {
     try {
       process.kill(pid);

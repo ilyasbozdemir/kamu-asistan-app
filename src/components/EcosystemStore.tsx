@@ -1,5 +1,6 @@
-import { useState, FC } from 'react';
+import { useState, FC, useEffect } from 'react';
 import { EcosystemPlugin, FileAssociation } from '../types/registry';
+import { GitHubService } from '../services/GitHubService';
 import { Download, RefreshCw, CheckCircle2, Play, ExternalLink, Github, Search, Briefcase, Building2, FilePieChart, Compass, Sparkles, Layers, Droplets, BookOpen, FileText } from 'lucide-react';
 
 interface EcosystemStoreProps {
@@ -9,6 +10,7 @@ interface EcosystemStoreProps {
   onUpdatePlugin: (pluginId: string) => void;
   onLaunchPlugin: (plugin: EcosystemPlugin) => void;
   onSelectPluginDetail: (plugin: EcosystemPlugin) => void;
+  onSyncLiveReleases: (liveData: Record<string, { latestVersion: string; releaseTag: string; releaseDate: string; downloadUrl: string; sizeMb: number; releaseNotes: string }>) => void;
 }
 
 export const EcosystemStore: FC<EcosystemStoreProps> = ({
@@ -18,9 +20,39 @@ export const EcosystemStore: FC<EcosystemStoreProps> = ({
   onUpdatePlugin,
   onLaunchPlugin,
   onSelectPluginDetail,
+  onSyncLiveReleases,
 }) => {
   const [filter, setFilter] = useState<'all' | 'installed' | 'updates' | 'available'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isCheckingGitHub, setIsCheckingGitHub] = useState<boolean>(false);
+  const [lastCheckTime, setLastCheckTime] = useState<string>('');
+
+  const checkLiveGitHubReleases = async () => {
+    setIsCheckingGitHub(true);
+    const liveMap: Record<string, { latestVersion: string; releaseTag: string; releaseDate: string; downloadUrl: string; sizeMb: number; releaseNotes: string }> = {};
+
+    for (const plugin of plugins) {
+      const release = await GitHubService.fetchLatestRelease(plugin.repoOwner, plugin.repoName);
+      if (release) {
+        liveMap[plugin.id] = {
+          latestVersion: release.tagName.replace(/^v/, ''),
+          releaseTag: release.tagName,
+          releaseDate: release.publishedAt,
+          downloadUrl: release.assetUrl || release.htmlUrl,
+          sizeMb: release.assetSizeMb || 35,
+          releaseNotes: release.body,
+        };
+      }
+    }
+
+    onSyncLiveReleases(liveMap);
+    setIsCheckingGitHub(false);
+    setLastCheckTime(new Date().toLocaleTimeString('tr-TR'));
+  };
+
+  useEffect(() => {
+    checkLiveGitHubReleases();
+  }, []);
 
   const getIconComponent = (iconName: string) => {
     switch (iconName) {
@@ -36,7 +68,6 @@ export const EcosystemStore: FC<EcosystemStoreProps> = ({
   };
 
   const filteredPlugins = plugins.filter(plugin => {
-    // Search query filter
     const matchesSearch =
       plugin.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       plugin.exeFileName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -62,34 +93,46 @@ export const EcosystemStore: FC<EcosystemStoreProps> = ({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.4rem' }}>
               <span className="badge badge-indigo" style={{ fontSize: '0.75rem' }}>
-                <Github size={12} /> GitHub Ecosystem Hub (@ilyasbozdemir)
+                <Github size={12} /> GitHub Ecosystem Portal (@ilyasbozdemir)
               </span>
               {updatesCount > 0 && (
                 <span className="badge badge-amber" style={{ fontSize: '0.75rem' }}>
-                  <Sparkles size={12} /> {updatesCount} Güncelleme Mevcut
+                  <Sparkles size={12} /> {updatesCount} Yeni Güncelleme Algılandı
                 </span>
               )}
             </div>
             <h2 style={{ fontSize: '1.6rem', fontWeight: 700, color: '#fff', letterSpacing: '-0.02em' }}>
-              Kamu & DT Asistan Masaüstü Uygulama Merkezi
+              Kamu Asistan Masaüstü Uygulama Mağazası (Marketplace)
             </h2>
             <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginTop: '0.3rem', maxWidth: '680px' }}>
-              GitHub repolarında yayınlanan ekosistem .exe sürümlerini indirin, güncelleyin ve sisteminize (.dtal, .dtm, .dta, .dte) entegre edin.
+              Kamu kurumları için geliştirilen DT Asistan, Evraktron, Arazi Kanal Suyu ve Dijital Su Defteri masaüstü uygulamalarını canlı GitHub yayınlarından indirin ve güncelleyin.
             </p>
           </div>
 
-          {/* Quick stats pills */}
-          <div style={{ display: 'flex', gap: '0.8rem' }}>
+          {/* Quick stats and live check button */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.8rem' }}>
+            <button
+              className="btn-secondary"
+              onClick={checkLiveGitHubReleases}
+              disabled={isCheckingGitHub}
+              style={{ padding: '0.6rem 1rem', fontSize: '0.82rem' }}
+            >
+              <RefreshCw size={14} className={isCheckingGitHub ? 'pulse-glow' : ''} />
+              {isCheckingGitHub ? 'GitHub Taranıyor...' : 'Güncellemeleri Denetle'}
+            </button>
+
             <div style={{ background: 'rgba(15, 23, 42, 0.6)', padding: '0.6rem 1rem', borderRadius: '12px', border: '1px solid var(--border-color)', textAlign: 'center' }}>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block' }}>Kayıtlı Uygulamalar</span>
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block' }}>Toplam Uygulama</span>
               <strong style={{ fontSize: '1.2rem', color: '#fff' }}>{plugins.length}</strong>
-            </div>
-            <div style={{ background: 'rgba(15, 23, 42, 0.6)', padding: '0.6rem 1rem', borderRadius: '12px', border: '1px solid var(--border-color)', textAlign: 'center' }}>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block' }}>İlişkili Uzantılar</span>
-              <strong style={{ fontSize: '1.2rem', color: '#38bdf8' }}>{associations.length}</strong>
             </div>
           </div>
         </div>
+
+        {lastCheckTime && (
+          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.8rem', textAlign: 'right' }}>
+            Son Canlı GitHub Kontrolü: {lastCheckTime}
+          </div>
+        )}
       </div>
 
       {/* Filter and Search Bar */}
@@ -111,7 +154,7 @@ export const EcosystemStore: FC<EcosystemStoreProps> = ({
               transition: 'all 0.2s',
             }}
           >
-            Tüm Uygulamalar ({plugins.length})
+            Tüm Kamu Uygulamaları ({plugins.length})
           </button>
 
           <button
@@ -181,7 +224,7 @@ export const EcosystemStore: FC<EcosystemStoreProps> = ({
             type="text"
             className="input-field"
             style={{ paddingLeft: '2.4rem', fontSize: '0.85rem' }}
-            placeholder="Uygulama veya uzantı ara (.dtal)..."
+            placeholder="Kamu asistan uygulaması veya uzantı ara..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
           />
@@ -277,7 +320,7 @@ export const EcosystemStore: FC<EcosystemStoreProps> = ({
                 {/* Version & Release info box */}
                 <div style={{ background: 'rgba(15, 23, 42, 0.6)', borderRadius: '10px', padding: '0.75rem 1rem', border: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.8rem', marginBottom: '1rem' }}>
                   <div>
-                    <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.72rem' }}>Kurulu Sürüm</span>
+                    <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.72rem' }}>Mevcut Sürüm</span>
                     <strong style={{ color: plugin.currentVersion ? '#fff' : 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
                       {plugin.currentVersion ? `v${plugin.currentVersion}` : 'Henüz Yok'}
                     </strong>
@@ -286,7 +329,7 @@ export const EcosystemStore: FC<EcosystemStoreProps> = ({
                   <div style={{ width: '1px', height: '24px', background: 'var(--border-color)' }}></div>
 
                   <div>
-                    <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.72rem' }}>Son GitHub Release</span>
+                    <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.72rem' }}>Canlı GitHub Release</span>
                     <strong style={{ color: '#34d399', fontFamily: 'var(--font-mono)' }}>
                       {plugin.releaseTag} ({plugin.sizeMb} MB)
                     </strong>
@@ -297,7 +340,7 @@ export const EcosystemStore: FC<EcosystemStoreProps> = ({
                 {isInstalling && (
                   <div style={{ marginBottom: '1rem' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#818cf8', marginBottom: '0.3rem' }}>
-                      <span>GitHub'dan indiriliyor & Kuruluyor...</span>
+                      <span>GitHub Release asset indiriliyor & Kuruluyor...</span>
                       <span>%{plugin.downloadProgress || 45}</span>
                     </div>
                     <div style={{ width: '100%', height: '6px', background: 'rgba(15,23,42,0.8)', borderRadius: '3px', overflow: 'hidden' }}>

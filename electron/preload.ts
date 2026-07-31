@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getSystemInfo: () => ipcRenderer.invoke('system:get-info'),
   openExternal: (url: string) => ipcRenderer.invoke('shell:open-external', url),
   applyRegistryScript: (psScript: string) => ipcRenderer.invoke('registry:apply-script', psScript),
+  checkExtensionRegistry: (extension: string) => ipcRenderer.invoke('registry:check-extension', extension),
   launchExecutable: (exePath: string, argsStr?: string) => ipcRenderer.invoke('process:launch-exe', exePath, argsStr),
   killProcess: (pid: number) => ipcRenderer.invoke('process:kill-pid', pid),
 });

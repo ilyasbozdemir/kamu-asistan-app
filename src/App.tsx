@@ -108,6 +108,32 @@ export function App() {
     }, 2000);
   };
 
+  // Sync live release data fetched from GitHub API
+  const handleSyncLiveReleases = (
+    liveMap: Record<string, { latestVersion: string; releaseTag: string; releaseDate: string; downloadUrl: string; sizeMb: number; releaseNotes: string }>
+  ) => {
+    setPlugins(prev =>
+      prev.map(p => {
+        const live = liveMap[p.id];
+        if (!live) return p;
+
+        const isUpdateAvailable = p.currentVersion ? p.currentVersion !== live.latestVersion : false;
+        const newInstallStatus = isUpdateAvailable ? 'update_available' : p.installStatus;
+
+        return {
+          ...p,
+          latestVersion: live.latestVersion,
+          releaseTag: live.releaseTag,
+          releaseDate: live.releaseDate,
+          downloadUrl: live.downloadUrl,
+          sizeMb: live.sizeMb,
+          releaseNotes: live.releaseNotes,
+          installStatus: newInstallStatus,
+        };
+      })
+    );
+  };
+
   // Launch plugin executable directly
   const handleLaunchPluginDirect = (plugin: EcosystemPlugin) => {
     const newProc = ProcessRouter.launchProcess(plugin, undefined, '--launched-from-portal');
@@ -225,6 +251,7 @@ export function App() {
             onUpdatePlugin={handleUpdatePlugin}
             onLaunchPlugin={handleLaunchPluginDirect}
             onSelectPluginDetail={setSelectedDetailPlugin}
+            onSyncLiveReleases={handleSyncLiveReleases}
           />
         )}
 
