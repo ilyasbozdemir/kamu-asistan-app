@@ -132,9 +132,13 @@ export const EcosystemStore: FC<EcosystemStoreProps> = ({
           // Match winreg installed app record
           const winregApp = installedWindowsApps.find(a => {
             const n = a.name.toLowerCase();
+            const keyLower = a.key.toLowerCase();
             return n.includes(plugin.name.toLowerCase()) ||
                    n.includes(plugin.exeFileName.replace('.exe', '').toLowerCase()) ||
-                   (plugin.id === 'dt-asistan' && (n.includes('dt asistan') || n.includes('doğrudan temin')));
+                   keyLower.includes(plugin.repoName.toLowerCase()) ||
+                   (plugin.id === 'dt-asistan' && (n.includes('dt asistan') || n.includes('doğrudan temin') || keyLower.includes('dt-asistan'))) ||
+                   (plugin.id === 'evraktron' && (n.includes('evraktron') || keyLower.includes('evraktron'))) ||
+                   (plugin.id === 'kira-takip' && (n.includes('kira') || n.includes('venue') || n.includes('isletme') || keyLower.includes('kira-takip')));
           });
 
           const isInstalled = plugin.installStatus === 'installed' || plugin.installStatus === 'update_available' || Boolean(winregApp);

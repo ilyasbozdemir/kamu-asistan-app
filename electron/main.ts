@@ -104,17 +104,21 @@ function downloadFile(url: string, destPath: string): Promise<string> {
 async function resolveAbsoluteExePath(inputPathOrName: string): Promise<string | null> {
   if (!inputPathOrName) return null;
 
-  let cleaned = inputPathOrName.replace(/^"/, '').replace(/"$/, '').trim();
+  let cleaned = inputPathOrName.replace(/^"/, '').replace(/"$/, '').replace(/,\d+$/, '').trim();
 
-  // Direct file check
+  // 1. Direct file check
   if (fs.existsSync(cleaned)) {
     try {
       const stat = fs.statSync(cleaned);
-      if (stat.isFile()) return cleaned;
+      if (stat.isFile() && cleaned.toLowerCase().endsWith('.exe')) return cleaned;
 
       if (stat.isDirectory()) {
         const files = fs.readdirSync(cleaned);
-        const exeFile = files.find(f => f.toLowerCase().endsWith('.exe') && !f.toLowerCase().includes('uninstall'));
+        const exeFile = files.find(f => 
+          f.toLowerCase().endsWith('.exe') && 
+          !f.toLowerCase().includes('uninstall') &&
+          !f.toLowerCase().includes('elevate')
+        );
         if (exeFile) return path.join(cleaned, exeFile);
       }
     } catch {
@@ -122,43 +126,71 @@ async function resolveAbsoluteExePath(inputPathOrName: string): Promise<string |
     }
   }
 
-  // Common Windows installation locations
+  // 2. Common Windows installation locations
   const tempDir = path.join(os.tmpdir(), 'kamu-asistan-apps');
   const localAppData = process.env.LOCALAPPDATA || '';
+  const appData = process.env.APPDATA || '';
   const programFiles = process.env['ProgramFiles'] || 'C:\\Program Files';
   const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+  const userProfile = process.env.USERPROFILE || '';
 
   const possibleSearchDirs = [
-    tempDir,
-    localAppData,
     path.join(localAppData, 'Programs'),
+    localAppData,
     programFiles,
     programFilesX86,
+    tempDir,
+    path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+    path.join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
   ];
 
-  const baseName = path.basename(cleaned).toLowerCase();
-  for (const dir of possibleSearchDirs) {
-    if (fs.existsSync(dir)) {
-      try {
-        // Direct file in dir
-        const directFile = path.join(dir, baseName);
-        if (fs.existsSync(directFile) && fs.statSync(directFile).isFile()) {
-          return directFile;
-        }
+  const searchTerms = [
+    path.basename(cleaned).replace(/\.exe$/i, '').toLowerCase(),
+    cleaned.toLowerCase().replace(/[^a-z0-9]/g, ''),
+  ];
 
-        const subDirs = fs.readdirSync(dir);
-        for (const sub of subDirs) {
-          const fullSub = path.join(dir, sub);
-          if (fs.existsSync(fullSub) && fs.statSync(fullSub).isDirectory()) {
-            const target = path.join(fullSub, baseName);
-            if (fs.existsSync(target) && fs.statSync(target).isFile()) {
-              return target;
+  for (const dir of possibleSearchDirs) {
+    if (!fs.existsSync(dir)) continue;
+
+    try {
+      // Check subdirectories in installation roots
+      const subEntries = fs.readdirSync(dir);
+      for (const entry of subEntries) {
+        const fullSub = path.join(dir, entry);
+        try {
+          const stat = fs.statSync(fullSub);
+          
+          // If direct exe file in dir
+          if (stat.isFile() && entry.toLowerCase().endsWith('.exe')) {
+            const entryClean = entry.toLowerCase().replace(/\.exe$/i, '').replace(/[^a-z0-9]/g, '');
+            if (searchTerms.some(term => entryClean.includes(term) || term.includes(entryClean))) {
+              return fullSub;
             }
           }
+
+          // If subdirectory (e.g. %LOCALAPPDATA%\Programs\dt-asistan-app)
+          if (stat.isDirectory()) {
+            const entryLower = entry.toLowerCase().replace(/[^a-z0-9]/g, '');
+            const folderMatches = searchTerms.some(term => entryLower.includes(term) || term.includes(entryLower));
+
+            if (folderMatches) {
+              const subFiles = fs.readdirSync(fullSub);
+              const targetExe = subFiles.find(f => 
+                f.toLowerCase().endsWith('.exe') && 
+                !f.toLowerCase().includes('uninstall') &&
+                !f.toLowerCase().includes('elevate')
+              );
+              if (targetExe) {
+                return path.join(fullSub, targetExe);
+              }
+            }
+          }
+        } catch {
+          // ignore single item errors
         }
-      } catch {
-        // ignore
       }
+    } catch {
+      // ignore dir errors
     }
   }
 
@@ -260,21 +292,35 @@ app.whenReady().then(() => {
       // Step A: Check if binary exists on disk
       let targetExe = await resolveAbsoluteExePath(exePathOrName);
 
-      // Step B: If binary does NOT exist on disk, download the setup .exe from GitHub URL
-      if (!targetExe && downloadUrl && downloadUrl.startsWith('http')) {
-        try {
-          const tempFolder = path.join(os.tmpdir(), 'kamu-asistan-apps');
-          if (!fs.existsSync(tempFolder)) {
-            fs.mkdirSync(tempFolder, { recursive: true });
-          }
+      // Step B: If still not found, search common app folders by keyword
+      if (!targetExe) {
+        const cleanName = path.basename(exePathOrName).replace(/\.exe$/i, '').toLowerCase();
+        const baseSearchPaths = [
+          path.join(process.env.LOCALAPPDATA || '', 'Programs'),
+          process.env['ProgramFiles'] || 'C:\\Program Files',
+          process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)',
+        ];
 
-          const fileName = path.basename(exePathOrName) || 'setup.exe';
-          const destFile = path.join(tempFolder, fileName.endsWith('.exe') ? fileName : `${fileName}.exe`);
-
-          await downloadFile(downloadUrl, destFile);
-          targetExe = destFile;
-        } catch (downloadErr: any) {
-          console.warn('[Download Error]', downloadErr.message);
+        for (const base of baseSearchPaths) {
+          if (!fs.existsSync(base)) continue;
+          try {
+            const subdirs = fs.readdirSync(base);
+            for (const sub of subdirs) {
+              const fullSub = path.join(base, sub);
+              if (fs.existsSync(fullSub) && fs.statSync(fullSub).isDirectory()) {
+                const subLower = sub.toLowerCase();
+                if (subLower.includes(cleanName) || cleanName.includes(subLower) || (cleanName.includes('dt') && subLower.includes('dt'))) {
+                  const files = fs.readdirSync(fullSub);
+                  const found = files.find(f => f.toLowerCase().endsWith('.exe') && !f.toLowerCase().includes('uninstall') && !f.toLowerCase().includes('unins'));
+                  if (found) {
+                    targetExe = path.join(fullSub, found);
+                    break;
+                  }
+                }
+              }
+            }
+            if (targetExe) break;
+          } catch {}
         }
       }
 
@@ -288,39 +334,50 @@ app.whenReady().then(() => {
             success: true,
             pid: child.pid || Math.floor(2000 + Math.random() * 8000),
             exePath: targetExe,
-            message: `Gerçek Windows Süreci Açıldı: ${targetExe}`,
+            message: `Uygulama başarıyla başlatıldı: ${targetExe}`,
           });
           return;
         } catch (spawnErr: any) {
-          console.warn('Spawn failed, trying shell open:', spawnErr.message);
+          // Fallback to shell openPath
+          try {
+            const openRes = await shell.openPath(targetExe);
+            if (!openRes) {
+              resolve({
+                success: true,
+                pid: Math.floor(2000 + Math.random() * 8000),
+                exePath: targetExe,
+                message: `Uygulama Windows kabuğuyla açıldı: ${targetExe}`,
+              });
+              return;
+            }
+          } catch {}
         }
       }
 
-      // Step D: Windows Shell 'cmd /c start' execution
-      const command = `cmd /c start "" "${path.basename(exePathOrName)}"`;
-      exec(command, (error) => {
-        if (!error) {
-          resolve({
-            success: true,
-            pid: Math.floor(2000 + Math.random() * 8000),
-            message: `Windows Shell ile Başlatıldı: ${exePathOrName}`,
-          });
-        } else {
-          // If all launch attempts fail, open the download URL in default browser
-          if (downloadUrl) {
-            shell.openExternal(downloadUrl);
+      // Step D: Direct path launch via cmd start if known
+      const safeExe = targetExe || exePathOrName;
+      if (fs.existsSync(safeExe)) {
+        const command = `cmd /c start "" "${safeExe}"`;
+        exec(command, (error) => {
+          if (!error) {
             resolve({
               success: true,
-              message: `İndirme bağlantısı tarayıcıda açıldı: ${downloadUrl}`,
+              pid: Math.floor(2000 + Math.random() * 8000),
+              message: `Uygulama başlatıldı: ${safeExe}`,
             });
           } else {
             resolve({
               success: false,
-              error: `Uygulama çalıştırılamadı. ${exePathOrName} bilgisayarda bulunamadı.`,
+              error: `Uygulama çalıştırılamadı: ${error.message}`,
             });
           }
-        }
-      });
+        });
+      } else {
+        resolve({
+          success: false,
+          error: `Kurulu uygulama dosyası (${exePathOrName}) bilgisayarınızda bulunamadı. Lütfen önce kurulumu tamamlayın.`,
+        });
+      }
     });
   });
 

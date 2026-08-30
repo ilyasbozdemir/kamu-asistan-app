@@ -41,12 +41,45 @@ export async function scanAllInstalledApps(): Promise<InstalledWindowsApp[]> {
 
         const apps: InstalledWindowsApp[] = list
           .map((item: any) => {
-            let installLoc = item.InstallLocation || '';
-            let exeP = item.DisplayIcon || '';
+            let installLoc = (item.InstallLocation || '').replace(/"/g, '').trim();
+            let rawExe = (item.DisplayIcon || '').replace(/"/g, '').trim();
+            let exeP = rawExe.includes(',') ? rawExe.split(',')[0].trim() : rawExe;
 
-            // Clean icon path quotes
-            if (exeP) {
-              exeP = exeP.replace(/^"/, '').replace(/",\d+$/, '').replace(/"$/, '').split(',')[0];
+            // Verify and resolve existing executable
+            let verifiedExe: string | undefined = undefined;
+            if (exeP && fs.existsSync(exeP)) {
+              try {
+                if (fs.statSync(exeP).isFile() && exeP.toLowerCase().endsWith('.exe')) {
+                  verifiedExe = exeP;
+                }
+              } catch {}
+            }
+
+            // If not directly found, check folder of DisplayIcon or InstallLocation
+            const candidateDirs = [
+              installLoc,
+              exeP ? path.dirname(exeP) : '',
+            ].filter(d => d && fs.existsSync(d));
+
+            if (!verifiedExe && candidateDirs.length > 0) {
+              for (const dir of candidateDirs) {
+                try {
+                  const stat = fs.statSync(dir);
+                  if (stat.isDirectory()) {
+                    const files = fs.readdirSync(dir);
+                    const foundExe = files.find(f => 
+                      f.toLowerCase().endsWith('.exe') && 
+                      !f.toLowerCase().includes('uninstall') &&
+                      !f.toLowerCase().includes('unins') &&
+                      !f.toLowerCase().includes('elevate')
+                    );
+                    if (foundExe) {
+                      verifiedExe = path.join(dir, foundExe);
+                      break;
+                    }
+                  }
+                } catch {}
+              }
             }
 
             return {
@@ -57,7 +90,7 @@ export async function scanAllInstalledApps(): Promise<InstalledWindowsApp[]> {
               installDate: item.InstallDate || undefined,
               uninstallString: item.UninstallString || undefined,
               installLocation: installLoc || undefined,
-              exePath: exeP || undefined,
+              exePath: verifiedExe || exeP || undefined,
             };
           })
           .filter(a => a.name);

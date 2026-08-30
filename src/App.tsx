@@ -59,9 +59,13 @@ export function App() {
           prev.map(plugin => {
             const found = apps.find(a => {
               const nameLower = a.name.toLowerCase();
+              const keyLower = a.key.toLowerCase();
               return nameLower.includes(plugin.name.toLowerCase()) ||
                      nameLower.includes(plugin.exeFileName.replace('.exe', '').toLowerCase()) ||
-                     (plugin.id === 'dt-asistan' && (nameLower.includes('dt asistan') || nameLower.includes('doğrudan temin')));
+                     keyLower.includes(plugin.repoName.toLowerCase()) ||
+                     (plugin.id === 'dt-asistan' && (nameLower.includes('dt asistan') || nameLower.includes('doğrudan temin') || keyLower.includes('dt-asistan'))) ||
+                     (plugin.id === 'evraktron' && (nameLower.includes('evraktron') || keyLower.includes('evraktron'))) ||
+                     (plugin.id === 'kira-takip' && (nameLower.includes('kira') || nameLower.includes('venue') || nameLower.includes('isletme') || keyLower.includes('kira-takip')));
             });
 
             if (found) {
@@ -161,10 +165,26 @@ export function App() {
   };
 
   // Launch plugin executable directly
-  const handleLaunchPluginDirect = (plugin: EcosystemPlugin, customExePath?: string) => {
-    const targetExe = customExePath || plugin.exeFileName;
-    const newProc = ProcessRouter.launchProcess({ ...plugin, exeFileName: targetExe }, undefined, '');
-    setProcesses(prev => [newProc, ...prev]);
+  const handleLaunchPluginDirect = async (plugin: EcosystemPlugin, customExePath?: string) => {
+    const winregApp = installedWindowsApps.find(a => {
+      const nameLower = a.name.toLowerCase();
+      return nameLower.includes(plugin.name.toLowerCase()) ||
+             nameLower.includes(plugin.exeFileName.replace('.exe', '').toLowerCase()) ||
+             (plugin.id === 'dt-asistan' && (nameLower.includes('dt asistan') || nameLower.includes('doğrudan temin')));
+    });
+
+    const targetExe = customExePath || winregApp?.exePath || winregApp?.installLocation || plugin.exeFileName;
+    
+    if (window.electronAPI?.launchExecutable) {
+      try {
+        await window.electronAPI.launchExecutable(targetExe, plugin.downloadUrl);
+      } catch (err) {
+        console.error('Launch failed:', err);
+      }
+    } else {
+      const newProc = ProcessRouter.launchProcess({ ...plugin, exeFileName: targetExe }, undefined, '');
+      setProcesses(prev => [newProc, ...prev]);
+    }
   };
 
   return (
