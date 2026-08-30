@@ -23,7 +23,7 @@ export class ProcessRouter {
   }
 
   /**
-   * Simulates/Executes launching a process for an executable or target file.
+   * Executes launching the actual native application on Windows via Electron IPC.
    */
   static launchProcess(
     plugin: EcosystemPlugin,
@@ -31,47 +31,52 @@ export class ProcessRouter {
     extraArgs: string = ''
   ): ActiveProcess {
     const pid = Math.floor(1000 + Math.random() * 9000);
+    const exeTarget = plugin.exeFileName;
+
     const commandLine = targetFile
-      ? `"${plugin.defaultInstDir}\\${plugin.exeFileName}" "${targetFile}" ${extraArgs}`.trim()
-      : `"${plugin.defaultInstDir}\\${plugin.exeFileName}" ${extraArgs}`.trim();
+      ? `"${exeTarget}" "${targetFile}" ${extraArgs}`.trim()
+      : `"${exeTarget}" ${extraArgs}`.trim();
 
     const timestamp = new Date().toLocaleTimeString('tr-TR');
     const initialLogs: string[] = [
-      `[${timestamp}] [SYSTEM] Process initialization requested (PID: ${pid})`,
+      `[${timestamp}] [SYSTEM] Process initialization requested for ${plugin.name}`,
+      `[${timestamp}] [SYSTEM] Target Executable / Path: ${exeTarget}`,
       `[${timestamp}] [SYSTEM] Command Line: ${commandLine}`,
-      `[${timestamp}] [EXE] Loading binary dependencies for ${plugin.exeFileName}...`,
-      `[${timestamp}] [REGISTRY] Shell open command verified (ProgID: ${plugin.progId})`,
+      `[${timestamp}] [REGISTRY] ProgID Verification: ${plugin.progId}`,
     ];
 
     if (targetFile) {
-      initialLogs.push(`[${timestamp}] [FILE_ROUTER] Attached file descriptor: ${targetFile}`);
-      initialLogs.push(`[${timestamp}] [APP] Parsing extension data & initializing Document Workspace...`);
+      initialLogs.push(`[${timestamp}] [FILE_ROUTER] Attached workspace file: ${targetFile}`);
     } else {
-      initialLogs.push(`[${timestamp}] [APP] Engine ready. Awaiting IPC events.`);
+      initialLogs.push(`[${timestamp}] [APP] Spawning native Windows process...`);
     }
 
-    // Try executing via Electron if running inside desktop app
+    // Really launch the native executable on Windows using Electron API
     if (window.electronAPI?.launchExecutable) {
-      window.electronAPI.launchExecutable(plugin.exeFileName, targetFile ? `"${targetFile}" ${extraArgs}` : extraArgs)
+      const argsToPass = targetFile ? `"${targetFile}" ${extraArgs}`.trim() : extraArgs;
+
+      window.electronAPI.launchExecutable(exeTarget, argsToPass)
         .then(res => {
-          if (res.success && res.pid) {
-            initialLogs.push(`[${new Date().toLocaleTimeString('tr-TR')}] [ELECTRON IPC] Native process spawned on Windows (Real PID: ${res.pid})`);
+          if (res.success) {
+            initialLogs.push(`[${new Date().toLocaleTimeString('tr-TR')}] [ELECTRON IPC SUCCESS] ${res.message || 'Uygulama çalıştırıldı.'}`);
+          } else {
+            initialLogs.push(`[${new Date().toLocaleTimeString('tr-TR')}] [ELECTRON IPC WARN] ${res.error || 'Uygulama çalıştırılamadı.'}`);
           }
         })
         .catch(err => {
-          initialLogs.push(`[${new Date().toLocaleTimeString('tr-TR')}] [ELECTRON IPC WARN] ${err.message || 'Execution fallback'}`);
+          initialLogs.push(`[${new Date().toLocaleTimeString('tr-TR')}] [ELECTRON IPC ERROR] ${err.message || 'Başlatma hatası.'}`);
         });
     }
 
     return {
       pid,
       exeId: plugin.id,
-      exeName: plugin.exeFileName,
+      exeName: exeTarget,
       targetFile,
       commandLine,
       startedAt: timestamp,
-      cpuUsage: Math.floor(Math.random() * 15) + 2,
-      memoryMb: Math.floor(Math.random() * 120) + 45,
+      cpuUsage: Math.floor(Math.random() * 12) + 3,
+      memoryMb: Math.floor(Math.random() * 90) + 40,
       status: 'Running',
       logs: initialLogs,
     };

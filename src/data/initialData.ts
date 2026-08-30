@@ -3,7 +3,7 @@ import { EcosystemPlugin, FileAssociation } from '../types/registry';
 export const INITIAL_PLUGINS: EcosystemPlugin[] = [
   {
     id: 'dt-asistan',
-    name: 'DT Asistan Lite / Pro',
+    name: 'DT Asistan Lite',
     repoOwner: 'ilyasbozdemir',
     repoName: 'dt-asistan-app',
     exeFileName: 'DTAsistan.exe',
@@ -84,28 +84,7 @@ export const INITIAL_PLUGINS: EcosystemPlugin[] = [
     progIdTitle: 'Dijital Su Defteri Kayıt Dosyası',
     isPrimary: false,
     installStatus: 'not_installed',
-  },
-  {
-    id: 'kamu-asistan-core',
-    name: 'Kamu Asistan Core Engine',
-    repoOwner: 'ilyasbozdemir',
-    repoName: 'kamu-asistan-app',
-    exeFileName: 'KamuAsistan.exe',
-    defaultInstDir: '$INSTDIR',
-    description: 'Mevzuat tarama, dilekçe sihirbazı ve kamu servisleri entegrasyon çekirdeği',
-    currentVersion: '2.1.0',
-    latestVersion: '2.1.0',
-    releaseTag: 'v2.1.0',
-    releaseDate: '2026-07-25',
-    releaseNotes: '• 4734 Sayılı Kamu İhale Kanunu 2026 güncellemeleri entegre edildi.\n• Otomatik dilekçe taslak üreteci iyileştirildi.',
-    downloadUrl: 'https://github.com/ilyasbozdemir/kamu-asistan-app/releases/download/v2.1.0/KamuAsistan-Setup.exe',
-    sizeMb: 34.5,
-    icon: 'Building2',
-    progId: 'KamuAsistan.Document',
-    progIdTitle: 'Kamu Asistan Paket Dosyası',
-    isPrimary: false,
-    installStatus: 'installed',
-  },
+  }
 ];
 
 export const INITIAL_ASSOCIATIONS: FileAssociation[] = [

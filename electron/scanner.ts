@@ -1,5 +1,7 @@
 import Registry from 'winreg';
 import { exec } from 'node:child_process';
+import path from 'node:path';
+import fs from 'node:fs';
 
 export interface InstalledWindowsApp {
   key: string;
@@ -8,26 +10,27 @@ export interface InstalledWindowsApp {
   installDate?: string;
   publisher?: string;
   uninstallString?: string;
+  installLocation?: string;
+  exePath?: string;
   hive?: string;
 }
 
 /**
- * Scans Windows HKCU & HKLM Uninstall registry keys using PowerShell / winreg.
+ * Scans Windows HKCU & HKLM Uninstall registry keys to find real installation folders and .exe paths.
  */
 export async function scanAllInstalledApps(): Promise<InstalledWindowsApp[]> {
   if (process.platform !== 'win32') {
     return [
-      { key: 'dt-asistan', name: 'DT Asistan Lite', version: '1.0.0-beta.58', publisher: 'ilyasbozdemir.dev', installDate: '20260730' },
-      { key: 'evraktron', name: 'Evraktron', version: '1.3.2', publisher: 'ilyasbozdemir.dev', installDate: '20260728' },
+      { key: 'dt-asistan', name: 'DT Asistan Lite', version: '1.0.0-beta.68', publisher: 'ilyasbozdemir.dev', installLocation: 'C:\\Program Files\\DTAsistan', exePath: 'DTAsistan.exe' },
+      { key: 'evraktron', name: 'Evraktron', version: '1.3.2', publisher: 'ilyasbozdemir.dev', installLocation: 'C:\\Program Files\\Evraktron', exePath: 'Evraktron.exe' },
     ];
   }
 
   return new Promise((resolve) => {
-    const psCmd = `Get-ItemProperty "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*", "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*", "HKLM:\\Software\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*" -ErrorAction SilentlyContinue | Where-Object DisplayName | Select-Object PSChildName, DisplayName, DisplayVersion, Publisher, InstallDate, UninstallString | ConvertTo-Json -Compress`;
+    const psCmd = `Get-ItemProperty "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*", "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*", "HKLM:\\Software\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*" -ErrorAction SilentlyContinue | Where-Object DisplayName | Select-Object PSChildName, DisplayName, DisplayVersion, Publisher, InstallDate, UninstallString, InstallLocation, DisplayIcon | ConvertTo-Json -Compress`;
 
     exec(`powershell.exe -NoProfile -Command "${psCmd}"`, { maxBuffer: 10 * 1024 * 1024 }, (err, stdout) => {
       if (err || !stdout) {
-        // Fallback to winreg exact logic
         scanWinregFallback().then(resolve);
         return;
       }
@@ -37,14 +40,26 @@ export async function scanAllInstalledApps(): Promise<InstalledWindowsApp[]> {
         const list = Array.isArray(parsed) ? parsed : [parsed];
 
         const apps: InstalledWindowsApp[] = list
-          .map((item: any) => ({
-            key: item.PSChildName || '',
-            name: item.DisplayName || '',
-            version: item.DisplayVersion || undefined,
-            publisher: item.Publisher || undefined,
-            installDate: item.InstallDate || undefined,
-            uninstallString: item.UninstallString || undefined,
-          }))
+          .map((item: any) => {
+            let installLoc = item.InstallLocation || '';
+            let exeP = item.DisplayIcon || '';
+
+            // Clean icon path quotes
+            if (exeP) {
+              exeP = exeP.replace(/^"/, '').replace(/",\d+$/, '').replace(/"$/, '').split(',')[0];
+            }
+
+            return {
+              key: item.PSChildName || '',
+              name: item.DisplayName || '',
+              version: item.DisplayVersion || undefined,
+              publisher: item.Publisher || undefined,
+              installDate: item.InstallDate || undefined,
+              uninstallString: item.UninstallString || undefined,
+              installLocation: installLoc || undefined,
+              exePath: exeP || undefined,
+            };
+          })
           .filter(a => a.name);
 
         // Deduplicate by lower-case name
@@ -65,12 +80,12 @@ export async function scanAllInstalledApps(): Promise<InstalledWindowsApp[]> {
 }
 
 /**
- * Fallback scanner using winreg keys
+ * Fallback winreg scanner for InstallLocation and DisplayIcon
  */
 async function scanWinregFallback(): Promise<InstalledWindowsApp[]> {
-  const getHiveKeys = (hive: string, path: string): Promise<InstalledWindowsApp[]> => {
+  const getHiveKeys = (hive: string, keyPath: string): Promise<InstalledWindowsApp[]> => {
     return new Promise((resolve) => {
-      const regKey = new Registry({ hive, key: path });
+      const regKey = new Registry({ hive, key: keyPath });
       regKey.keys((err, items) => {
         if (err || !items || items.length === 0) return resolve([]);
 
@@ -78,7 +93,7 @@ async function scanWinregFallback(): Promise<InstalledWindowsApp[]> {
         let pending = items.length;
 
         items.forEach((item) => {
-          const subKey = new Registry({ hive, key: `${path}\\${item.key}` });
+          const subKey = new Registry({ hive, key: `${keyPath}\\${item.key}` });
           subKey.values((errVal, values) => {
             if (!errVal && values) {
               const appData: InstalledWindowsApp = { key: item.key, name: '', hive };
@@ -88,6 +103,8 @@ async function scanWinregFallback(): Promise<InstalledWindowsApp[]> {
                 else if (v.name === 'Publisher') appData.publisher = v.value;
                 else if (v.name === 'InstallDate') appData.installDate = v.value;
                 else if (v.name === 'UninstallString') appData.uninstallString = v.value;
+                else if (v.name === 'InstallLocation') appData.installLocation = v.value;
+                else if (v.name === 'DisplayIcon') appData.exePath = v.value?.replace(/^"/, '').split(',')[0];
               });
 
               if (appData.name) apps.push(appData);
